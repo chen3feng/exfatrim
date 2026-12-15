@@ -42,6 +42,28 @@ GOT_BYTES="$(echo "$OUT" | sed -n 's/^free: \([0-9]*\) bytes.*/\1/p')"
     echo "FAIL: bitmap free=$GOT_BYTES, OS free=$EXPECT_BYTES"; exit 1; }
 echo "ok: bitmap free bytes match OS free bytes ($EXPECT_BYTES)"
 
+# --min-len: with a huge threshold, nothing is sent (dry-run reports 0 ranges).
+OUT_MIN="$("$BIN" --dry-run --min-len 1G "$SLICE")"
+echo "$OUT_MIN"
+GOT_MIN="$(echo "$OUT_MIN" | sed -n 's/^free: \([0-9]*\) bytes.*/\1/p')"
+[ "$GOT_MIN" = "0" ] || { echo "FAIL: --min-len 1G kept $GOT_MIN bytes"; exit 1; }
+echo "ok: --min-len 1G filters out all free ranges"
+
+# A mid-range threshold keeps only the larger ranges: the 3 ranges are
+# 6295552 (6.0 MiB), 8392704 (8.0 MiB) and 42819584 (40.8 MiB) bytes.
+OUT_MIN2="$("$BIN" --dry-run --min-len 8M "$SLICE")"
+echo "$OUT_MIN2"
+GOT_MIN2="$(echo "$OUT_MIN2" | sed -n 's/^free: \([0-9]*\) bytes in \([0-9]*\) ranges.*/\1 \2/p')"
+[ "$GOT_MIN2" = "51212288 2" ] || {
+    echo "FAIL: --min-len 8M expected '51212288 2', got '$GOT_MIN2'"; exit 1; }
+echo "ok: --min-len 8M keeps 2 of 3 ranges (51212288 bytes)"
+
+# An invalid value must be rejected with exit code 2.
+if "$BIN" --dry-run --min-len bogus "$SLICE" >/dev/null 2>&1; then
+    echo "FAIL: bad --min-len accepted"; exit 1
+fi
+echo "ok: bad --min-len rejected"
+
 # Real unmap must succeed and leave the filesystem intact.
 "$BIN" "$SLICE" >/dev/null
 fsck_exfat -n "$SLICE" >/dev/null

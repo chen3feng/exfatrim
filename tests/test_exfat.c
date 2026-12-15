@@ -81,6 +81,40 @@ int main(void) {
     CHECK(n == 1 && out[0].length == 8192, "clamped to device size");
     free(out);
 
+    /* min-len: threshold is floor(min_bytes / cluster_bytes), matching
+     * Linux exfat_trim_fs (range->minlen >> cluster_size_bits). */
+    ex_extent_t ml[4] = {
+        { 0, 4096 },                 /* 1 cluster */
+        { 4096, 4096 * 3 },          /* 3 clusters */
+        { 4096 * 4, 4096 * 5 },      /* 5 clusters */
+        { 4096 * 9, 4096 * 2 },      /* 2 clusters */
+    };
+    /* min=4 clusters keeps only the 5-cluster run. */
+    CHECK(ex_filter_min_len(ml, 4, 4096, 4096 * 4, &out, &n) == 0, "minlen returns");
+    CHECK(n == 1 && out[0].offset == 4096 * 4 && out[0].length == 4096 * 5,
+          "minlen 4 clusters keeps only 5-cluster run");
+    free(out);
+    /* A threshold not on a cluster boundary floors, like FITRIM: 4.5
+     * clusters -> 4, so the 5-cluster run still qualifies. */
+    CHECK(ex_filter_min_len(ml, 4, 4096, 4096 * 4 + 4095, &out, &n) == 0,
+          "minlen floor returns");
+    CHECK(n == 1 && out[0].length == 4096 * 5,
+          "minlen floors to whole clusters");
+    free(out);
+    /* min=3 keeps 3 and 5 cluster runs (2 runs). */
+    CHECK(ex_filter_min_len(ml, 4, 4096, 4096 * 3, &out, &n) == 0, "minlen 3");
+    CHECK(n == 2 && out[0].length == 4096 * 3 && out[1].length == 4096 * 5,
+          "minlen 3 keeps >=3 clusters");
+    free(out);
+    /* min smaller than one cluster keeps everything (threshold 0). */
+    CHECK(ex_filter_min_len(ml, 4, 4096, 1, &out, &n) == 0, "minlen tiny");
+    CHECK(n == 4, "minlen below one cluster keeps all");
+    free(out);
+    /* min=0 keeps all. */
+    CHECK(ex_filter_min_len(ml, 4, 4096, 0, &out, &n) == 0, "minlen zero");
+    CHECK(n == 4, "minlen 0 keeps all");
+    free(out);
+
     ex_extent_t ch[4] = { {0,100}, {100,200}, {300,400}, {700,50} };
     CHECK(ex_chunk_extents(ch, 4, 0, 500, 8) == 2, "chunk by bytes: 100+200=300, +400>500");
     CHECK(ex_chunk_extents(ch, 4, 0, 700, 8) == 3, "chunk by bytes fits exactly 700");

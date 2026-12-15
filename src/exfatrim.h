@@ -55,6 +55,13 @@ int ex_volume_free_extents(const ex_volume_t *vol, uint64_t base_sector,
                            ex_extent_t **out, size_t *outn,
                            char *err, size_t errsz);
 
+/* FITRIM-compatible minimum length filter. Runs are measured in whole
+ * clusters (length / cluster_bytes). A run is kept when its cluster count is
+ * >= floor(min_bytes / cluster_bytes), matching Linux exfat_trim_fs.
+ * min_bytes == 0 keeps every run. Caller frees *out. */
+int ex_filter_min_len(const ex_extent_t *in, size_t n, uint64_t cluster_bytes,
+                      uint64_t min_bytes, ex_extent_t **out, size_t *outn);
+
 /* Round extent boundaries inwards to align bytes (start up, end down),
  * clamp to device_bytes when nonzero, drop empty results, merge adjacent
  * results. Caller frees *out. */

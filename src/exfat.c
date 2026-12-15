@@ -317,6 +317,26 @@ int ex_volume_free_extents(const ex_volume_t *vol, uint64_t base_sector,
     return 0;
 }
 
+int ex_filter_min_len(const ex_extent_t *in, size_t n, uint64_t cluster_bytes,
+                      uint64_t min_bytes, ex_extent_t **out, size_t *outn) {
+    *out = NULL;
+    *outn = 0;
+    if (cluster_bytes == 0) return -1;
+    ex_extent_t *res = malloc((n ? n : 1) * sizeof *res);
+    if (!res) return -1;
+    uint64_t min_clusters = min_bytes / cluster_bytes;
+    size_t m = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t clusters = in[i].length / cluster_bytes;
+        if (clusters >= min_clusters && in[i].length > 0) {
+            res[m++] = in[i];
+        }
+    }
+    *out = res;
+    *outn = m;
+    return 0;
+}
+
 int ex_align_extents(const ex_extent_t *in, size_t n, uint64_t align,
                      uint64_t device_bytes, ex_extent_t **out, size_t *outn) {
     *out = NULL;

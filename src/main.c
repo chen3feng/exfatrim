@@ -1,7 +1,9 @@
 /* exfatrim: offline TRIM for exFAT volumes by walking the allocation bitmap.
  *
- * Usage: exfatrim [--dry-run] <device>   (e.g. /dev/disk5s1 or /dev/rdisk5s1)
+ * Usage: exfatrim [--dry-run] [--min-len SIZE] <device>
+ *   (e.g. /dev/disk5s1 or /dev/rdisk5s1)
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,19 +17,59 @@ static int dev_read_cb(void *ctx, uint64_t offset, void *buf, size_t len) {
 
 static void usage(const char *argv0) {
     fprintf(stderr,
-            "usage: %s [--dry-run] <exfat-device-node>\n"
+            "usage: %s [--dry-run] [--min-len SIZE] <exfat-device-node>\n"
             "  Unmounts the volume, reads the exFAT allocation bitmap and\n"
             "  sends TRIM (DKIOCUNMAP) for every free cluster range.\n"
-            "  --dry-run  parse and report only; do not issue UNMAP.\n",
+            "  --dry-run        parse and report only; do not issue UNMAP.\n"
+            "  --min-len SIZE   skip free ranges shorter than SIZE (K/M/G\n"
+            "                   suffixes allowed). Matches Linux FITRIM: the\n"
+            "                   threshold is rounded down to whole clusters.\n",
             argv0);
+}
+
+/* Parse a byte size with optional K/M/G suffix. Returns 0 on success. */
+static int parse_size(const char *s, uint64_t *out) {
+    if (!s || !*s || *s == '-') return -1;
+    char *end = NULL;
+    errno = 0;
+    unsigned long long v = strtoull(s, &end, 10);
+    if (errno || end == s) return -1;
+    uint64_t mult = 1;
+    if (*end) {
+        switch (*end) {
+        case 'k': case 'K': mult = 1024ULL; break;
+        case 'm': case 'M': mult = 1024ULL * 1024; break;
+        case 'g': case 'G': mult = 1024ULL * 1024 * 1024; break;
+        case 't': case 'T': mult = 1024ULL * 1024 * 1024 * 1024; break;
+        default: return -1;
+        }
+        end++;
+    }
+    if (*end) return -1;
+    if (v > UINT64_MAX / mult) return -1;
+    *out = (uint64_t)v * mult;
+    return 0;
 }
 
 int main(int argc, char **argv) {
     int dry_run = 0;
+    uint64_t min_len = 0;
     const char *path = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--dry-run") == 0) dry_run = 1;
-        else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+        else if (strcmp(argv[i], "--min-len") == 0) {
+            if (i + 1 >= argc || parse_size(argv[++i], &min_len) != 0) {
+                fprintf(stderr, "invalid --min-len value\n");
+                usage(argv[0]);
+                return 2;
+            }
+        } else if (strncmp(argv[i], "--min-len=", 10) == 0) {
+            if (parse_size(argv[i] + 10, &min_len) != 0) {
+                fprintf(stderr, "invalid --min-len value\n");
+                usage(argv[0]);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
             return 0;
         } else if (argv[i][0] == '-') {
@@ -81,8 +123,23 @@ int main(int argc, char **argv) {
         fprintf(stderr, "error: %s\n", err);
         goto out;
     }
-    uint64_t free_bytes = 0;
-    for (size_t i = 0; i < nfree; i++) free_bytes += free_ext[i].length;
+    uint64_t free_bytes_total = 0;
+    for (size_t i = 0; i < nfree; i++) free_bytes_total += free_ext[i].length;
+    uint64_t cluster_bytes =
+        (uint64_t)b->sectors_per_cluster * b->bytes_per_sector;
+    size_t nbefore = nfree;
+    if (min_len) {
+        ex_extent_t *filtered = NULL;
+        size_t nf = 0;
+        if (ex_filter_min_len(free_ext, nfree, cluster_bytes, min_len,
+                              &filtered, &nf) != 0) {
+            fprintf(stderr, "error: out of memory\n");
+            goto out;
+        }
+        free(free_ext);
+        free_ext = filtered;
+        nfree = nf;
+    }
     if (getenv("EXFATRIM_DEBUG")) {
         uint64_t used = 0;
         for (uint32_t i = 0; i < vol.bitmap_bytes; i++)
@@ -110,6 +167,15 @@ int main(int argc, char **argv) {
     uint64_t aligned_bytes = 0;
     for (size_t i = 0; i < naligned; i++) aligned_bytes += aligned[i].length;
 
+    uint64_t free_bytes = 0;
+    for (size_t i = 0; i < nfree; i++) free_bytes += free_ext[i].length;
+    if (min_len) {
+        printf("min-len: %llu bytes (cluster=%llu) kept %zu of %zu ranges, "
+               "%llu of %llu bytes\n",
+               (unsigned long long)min_len, (unsigned long long)cluster_bytes,
+               nfree, nbefore, (unsigned long long)free_bytes,
+               (unsigned long long)free_bytes_total);
+    }
     printf("free: %llu bytes in %zu ranges; align=%llu -> %llu bytes in %zu ranges\n",
            (unsigned long long)free_bytes, nfree,
            (unsigned long long)lim.align, (unsigned long long)aligned_bytes,

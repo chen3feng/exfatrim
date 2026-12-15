@@ -8,8 +8,15 @@ clusters. This tool reads the exFAT Allocation Bitmap directly and sends
 ## Usage
 
     make
-    sudo ./exfatrim --dry-run /dev/disk5s1   # parse + report only
-    sudo ./exfatrim /dev/disk5s1             # unmount, trim, re-claim
+    sudo ./exfatrim --dry-run /dev/disk5s1          # parse + report only
+    sudo ./exfatrim --min-len 4M /dev/disk5s1       # skip ranges < 4 MiB
+    sudo ./exfatrim /dev/disk5s1                    # unmount, trim, re-claim
+
+`--min-len SIZE` (K/M/G/T suffix) matches Linux FITRIM semantics: the
+threshold is converted with the same floor division as the kernel
+(`range->minlen >> cluster_size_bits`), and a free run is kept only when its
+cluster count is at least that value. Kernel reference: `fs/exfat/balloc.c`
+`exfat_trim_fs()`.
 
 The volume is unmounted through DiskArbitration and claimed so it cannot be
 auto-mounted during the operation. The tool never writes filesystem metadata,
@@ -19,7 +26,8 @@ and devices that do not advertise UNMAP.
 ## Layout
 
 - `src/exfatrim.h`, `src/exfat.c` — portable exFAT boot sector, FAT chain,
-  allocation bitmap parsing and free-extent calculation (no OS deps).
+  allocation bitmap parsing, free-extent calculation and FITRIM-compatible
+  min-len filtering (no OS deps).
 - `src/platform.h` — backend interface.
 - `src/platform_macos.c` — block device I/O, `DKIOCUNMAP` batching.
 - `src/platform_macos_offline.c` — DiskArbitration unmount + claim.
