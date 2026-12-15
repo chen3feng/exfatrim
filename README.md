@@ -11,14 +11,25 @@ range.
 
 ### What TRIM is and why it matters
 
-An SSD cannot overwrite a flash page in place. Before new data can be written
-to a page, the whole erase block must be erased, and the FTL copies the still
-valid pages to another block first. A filesystem that deletes a file but
-never tells the SSD which blocks are free leaves the FTL thinking those
-blocks still hold live data. Over time the drive does more and more
-copy-and-erase work for every write, and sustained write speed collapses.
-TRIM (ATA) / UNMAP (SCSI) / Deallocate (NVMe) is the command that tells the
-drive "these blocks no longer hold data; reclaim them."
+SSDs are built on NAND flash. Two properties make raw flash hard for an OS
+to use directly:
+
+- No in-place overwrite. A block must be erased before it is written again,
+  while reads and writes happen in pages or sectors, which are much smaller
+  than an erase block.
+- Limited endurance. Each block tolerates only a finite number of
+  program/erase (P/E) cycles.
+
+An FTL (Flash Translation Layer) is the controller firmware in SSDs, eMMC
+and UFS devices that translates host logical reads and writes into physical
+flash operations, so the flash looks like a conventional block device.
+
+Because of this, a filesystem that deletes a file but never tells the SSD
+which blocks are free leaves the FTL thinking those blocks still hold live
+data. Every write then needs more copying and erasing, which burns P/E
+cycles and collapses sustained write speed. TRIM (ATA) / UNMAP (SCSI) /
+Deallocate (NVMe) is the command that tells the drive "these blocks no
+longer hold data; reclaim them."
 
 The exFAT drivers in both Windows and macOS never issue discard/UNMAP for
 freed clusters. exFAT was designed for removable flash media, and both
