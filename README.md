@@ -50,23 +50,56 @@ This tool was written after hitting the problem on a Samsung T9 portable SSD
 formatted as exFAT. After filling and deleting the drive a few times, write
 speed dropped to around 1.x MB/s. The drive was healthy; the FTL had simply
 never been told which blocks were free.
+
 On Linux this is fixed by `fstrim`, which calls the exFAT driver's
 `exfat_trim_fs()`. Windows and macOS have no equivalent for exFAT.
 
 This tool does the same job offline: unmount the volume, read the exFAT
 Allocation Bitmap directly, and send UNMAP for every free cluster range.
 
+On Windows the backend was built and run against a Samsung T9 4 TB exFAT
+drive in this state, restoring sustained write speed from ~1.x MB/s to
+~32 MB/s on a USB 2.0 link; see
+[Real-hardware validation](#real-hardware-validation) for details.
+
 Related write-ups of the same symptoms on Samsung portable SSDs (different
 causes; check firmware and controller state before assuming TRIM is the fix):
+
 - Reddit: <https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
 - WeChat (T7 Shield, exFAT on macOS and Windows, fixed by firmware update): <https://mp.weixin.qq.com/s/S1nJ3JjK8lzcr_G6-AZcZQ>
+
+## Disclaimer
+
+This tool performs low-level block-device I/O and sends TRIM/UNMAP commands
+directly to the device backing the volume. Although it only reads exFAT
+metadata and does not write filesystem structures, bugs, firmware or driver
+issues, selecting the wrong device, or interruptions such as power loss can
+still cause data loss or corruption. **Back up important data first. Test
+with `--dry-run` and on a non-critical disk or image before using it on real
+data. Use this tool entirely at your own risk; to the maximum extent permitted
+by law, the authors provide no warranty and accept no liability for data loss,
+device damage, or any other consequences.**
 
 ## Build and use
 
     make
     sudo ./exfatrim --dry-run /dev/disk5s1          # parse and report only
     sudo ./exfatrim --min-len 4M /dev/disk5s1       # skip ranges < 4 MiB
-    sudo ./exfatrim /dev/disk5s1                    # unmount, trim, re-claim
+    sudo ./exfatrim /dev/disk5s1                    # unmount, TRIM, re-claim
+
+On Windows, build with MSVC from a Developer Command Prompt (or after
+`vcvars64.bat`) and run elevated:
+
+    cl /nologo /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc ^
+        src\main.c src\exfat.c src\platform_windows.c /Fe:exfatrim.exe
+    exfatrim.exe --dry-run I:
+    exfatrim.exe I:
+
+Windows accepts `I:` or `\\.\I:` (also a volume GUID path). It locks the
+volume with `FSCTL_LOCK_VOLUME` for the duration of the operation, so close
+open files and Explorer windows on the volume first. It then reads the
+allocation bitmap through the locked volume handle and sends DSM trim via
+`IOCTL_STORAGE_MANAGE_DATA_SET_ATTRIBUTES`.
 
 `--min-len SIZE` (K/M/G/T suffixes allowed) matches Linux FITRIM semantics:
 the threshold is converted with the same floor division as the kernel
@@ -87,7 +120,8 @@ metadata, so it is safe and idempotent. It refuses dirty volumes (run
 - `src/platform.h` — backend interface.
 - `src/platform_macos.c` — block device I/O and `DKIOCUNMAP` batching.
 - `src/platform_macos_offline.c` — DiskArbitration unmount and claim.
-- `src/platform_windows.c` — Windows `CreateFile` / DSM trim backend.
+- `src/platform_windows.c` — Windows `CreateFile` / volume lock / DSM trim
+  backend.
 - `tests/test_exfat.c` — known-answer unit tests.
 - `tests/test_image.sh` — integration test on a real exFAT disk image.
 
@@ -100,8 +134,25 @@ metadata, so it is safe and idempotent. It refuses dirty volumes (run
 `make check` runs clang-format (18.1.8 in CI), strict compiler warnings
 (`-Werror -Wshadow -Wconversion -Wsign-conversion`), and a shell syntax
 check. CI (`.github/workflows/ci.yml`) runs three jobs: Linux core checks and
-unit tests, macOS build plus integration test, and an MSVC compile check of
+unit tests, macOS build plus integration test, and an MSVC build/link check of
 the Windows backend.
+
+## Real-hardware validation
+
+The Windows backend was built with MSVC and run against a Samsung PSSD T9
+4 TB formatted as exFAT (512-byte logical sectors, 128 KiB clusters,
+30,522,504 clusters):
+
+- Dry run: the computed free space matched the OS-reported free space
+  (1,793,340,735,488 bytes in 11,541 ranges).
+- TRIM: 1,793,340,735,488 bytes across 11,541 ranges were sent in 462 DSM
+  IOCTLs (about 82 s); every batch succeeded. The volume remained mounted,
+  clean, and accessible, and free space was unchanged.
+- Performance: sustained write speed had fallen to ~1.x MB/s before TRIM.
+  After TRIM, a 1 GiB sequential `WriteThrough` test sustained ~32.15 MB/s
+  with no reset or disconnect events during the test; read speed was
+  ~33.8 MB/s. The drive was negotiated at USB 2.0 High Speed during this
+  test, so ~32-34 MB/s is the USB 2.0 link ceiling, not the SSD limit.
 
 ## Known limits
 
@@ -111,5 +162,6 @@ the Windows backend.
 - TRIM is not a secure erase; reads after UNMAP are undefined.
 - Gain requires a UAS bridge that passes UNMAP through (check with
   `ioreg`/`sg_vpd`); BOT-only enclosures ignore it.
-- The Windows backend is compile-checked only; it has not been run on
-  Windows hardware.
+- The Windows backend requires an elevated process and an idle volume (no
+  open files). It locks the volume instead of dismounting it, and requires a
+  device that reports trim support through `StorageDeviceTrimProperty`.

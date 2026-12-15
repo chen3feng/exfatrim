@@ -1,7 +1,7 @@
 /* exfatrim: offline TRIM for exFAT volumes by walking the allocation bitmap.
  *
  * Usage: exfatrim [--dry-run] [--min-len SIZE] <device>
- *   (e.g. /dev/disk5s1 or /dev/rdisk5s1)
+ *   (e.g. /dev/disk5s1, /dev/rdisk5s1 or I:)
  */
 #include <errno.h>
 #include <stdio.h>
@@ -18,8 +18,8 @@ static int dev_read_cb(void *ctx, uint64_t offset, void *buf, size_t len) {
 static void usage(const char *argv0) {
     fprintf(stderr,
             "usage: %s [--dry-run] [--min-len SIZE] <exfat-device-node>\n"
-            "  Unmounts the volume, reads the exFAT allocation bitmap and\n"
-            "  sends TRIM (DKIOCUNMAP) for every free cluster range.\n"
+            "  Locks/unmounts the volume, reads the exFAT allocation bitmap\n"
+            "  and sends TRIM (UNMAP) for every free cluster range.\n"
             "  --dry-run        parse and report only; do not issue UNMAP.\n"
             "  --min-len SIZE   skip free ranges shorter than SIZE (K/M/G\n"
             "                   suffixes allowed). Matches Linux FITRIM: the\n"

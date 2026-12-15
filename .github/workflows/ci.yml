@@ -42,13 +42,13 @@ jobs:
           ./tests/test_image.sh
 
   windows:
-    name: Windows (backend compile check)
+    name: Windows (build/link check)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
-      - name: Compile Windows backend
+      - name: Build and link Windows backend
         shell: cmd
         run: |
-          cl /nologo /c /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc src\platform_windows.c
-          cl /nologo /c /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc src\exfat.c
+          cl /nologo /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc src\main.c src\exfat.c src\platform_windows.c /Fe:exfatrim.exe
+          exfatrim.exe --help >nul
