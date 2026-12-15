@@ -40,7 +40,7 @@ Allocation Bitmap directly, and send UNMAP for every free cluster range.
 Related write-ups of the same symptoms on Samsung portable SSDs (different
 causes; check firmware and controller state before assuming TRIM is the fix):
 - Reddit: <https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
-- SMZDM (T7 Shield, fixed by firmware update): <https://post.smzdm.com/p/arlvl5xx/>
+- WeChat (T7 Shield, exFAT on macOS and Windows, fixed by firmware update): <https://mp.weixin.qq.com/s/S1nJ3JjK8lzcr_G6-AZcZQ>
 
 ## Build and use
 

@@ -33,7 +33,7 @@ USB SSD 上，空闲空间永远不会归还给设备。
 同样现象的相关记录（成因不尽相同；先排除固件和控制器问题，再判断是否是
 TRIM 问题）：
 - Reddit：<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
-- 什么值得买（T7 Shield，最终由固件升级修复）：<https://post.smzdm.com/p/arlvl5xx/>
+- 微信公众号（T7 Shield，exFAT 用于 macOS 与 Windows，最终由固件升级修复）：<https://mp.weixin.qq.com/s/S1nJ3JjK8lzcr_G6-AZcZQ>
 
 ## 构建与使用
 
