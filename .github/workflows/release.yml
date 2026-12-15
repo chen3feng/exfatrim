@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS (universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal binary
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          make clean
+          make VERSION="$version" \
+            CFLAGS="-O2 -Wall -Wextra -Wpedantic -std=c11 -arch arm64 -arch x86_64"
+          lipo -info exfatrim
+          ./exfatrim --version
+      - name: Unit tests
+        run: make test_exfat && ./test_exfat
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tar -czf "exfatrim-${version}-macos-universal.tar.gz" \
+            exfatrim README.md README.zh-CN.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: exfatrim-*-macos-universal.tar.gz
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "delims=" %%v in ('echo ${{ github.ref_name }}') do set "TAG=%%v"
+          cl /nologo /O2 /W4 /WX /D_CRT_SECURE_NO_WARNINGS /DEXFATRIM_VERSION=\"%TAG:v=%\" /Isrc src\main.c src\exfat.c src\platform_windows.c /Fe:exfatrim.exe
+          exfatrim.exe --version
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          Compress-Archive -Path exfatrim.exe, README.md, README.zh-CN.md `
+            -DestinationPath "exfatrim-$version-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: exfatrim-*-windows-x64.zip
+
+  release:
+    name: Create GitHub release
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "${{ github.ref_name }}" ./* \
+            --title "${{ github.ref_name }}" \
+            --generate-notes

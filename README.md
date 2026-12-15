@@ -82,6 +82,9 @@ device damage, or any other consequences.**
 
 ## Build and use
 
+Prebuilt binaries for macOS (universal) and Windows (x64) are attached to
+[GitHub releases](https://github.com/chen3feng/exfatrim/releases).
+
     make
     sudo ./exfatrim --dry-run /dev/disk5s1          # parse and report only
     sudo ./exfatrim --min-len 4M /dev/disk5s1       # skip ranges < 4 MiB

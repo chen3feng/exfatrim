@@ -67,6 +67,9 @@ TRIM 问题）：
 
 ## 构建与使用
 
+macOS（通用二进制）和 Windows（x64）的预编译产物见
+[GitHub Releases](https://github.com/chen3feng/exfatrim/releases)。
+
     make
     sudo ./exfatrim --dry-run /dev/disk5s1          # 只解析和报告
     sudo ./exfatrim --min-len 4M /dev/disk5s1       # 跳过小于 4 MiB 的区间

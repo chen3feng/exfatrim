@@ -11,6 +11,10 @@
 #include "exfatrim.h"
 #include "platform.h"
 
+#ifndef EXFATRIM_VERSION
+#define EXFATRIM_VERSION "0.1"
+#endif
+
 static int dev_read_cb(void *ctx, uint64_t offset, void *buf, size_t len) {
     return exdev_read((exdev_t *)ctx, offset, buf, len);
 }
@@ -23,7 +27,8 @@ static void usage(const char *argv0) {
             "  --dry-run        parse and report only; do not issue UNMAP.\n"
             "  --min-len SIZE   skip free ranges shorter than SIZE (K/M/G\n"
             "                   suffixes allowed). Matches Linux FITRIM: the\n"
-            "                   threshold is rounded down to whole clusters.\n",
+            "                   threshold is rounded down to whole clusters.\n"
+            "  --version        print version and exit.\n",
             argv0);
 }
 
@@ -90,6 +95,10 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "-h") == 0 ||
                    strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
+            return 0;
+        } else if (strcmp(argv[i], "-V") == 0 ||
+                   strcmp(argv[i], "--version") == 0) {
+            printf("exfatrim %s\n", EXFATRIM_VERSION);
             return 0;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "unknown option: %s\n", argv[i]);
