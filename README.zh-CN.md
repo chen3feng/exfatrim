@@ -1,9 +1,35 @@
-# exfatrim | [English](README.md) | 简体中文
+# exfatrim
+
+[English](README.md) | 简体中文
 
 在 macOS 上对 exFAT 卷做离线 TRIM；Windows 后端与 macOS 共用同一份可移植
-核心。Windows 和 macOS 的 exFAT 驱动都不会为释放的簇发送 discard/UNMAP。
-本工具直接读取 exFAT Allocation Bitmap，对每段空闲簇区间发送
+核心。本工具直接读取 exFAT Allocation Bitmap，对每段空闲簇区间发送
 `DKIOCUNMAP`（macOS）或 DSM trim（Windows）。
+
+## 背景
+
+### TRIM 是什么，为什么重要
+
+SSD 不能原地改写闪存页。写入新数据前必须先擦除整个擦除块，FTL 会先把块里
+仍然有效的数据页搬到另一个块，再擦除。文件系统删除文件后如果从不告诉 SSD
+哪些块已经空闲，FTL 会一直以为这些块还存着有效数据。随着使用，每次写入都
+要做更多搬移和擦除，持续写入速度就会崩溃。TRIM（ATA）/ UNMAP（SCSI）/
+Deallocate（NVMe）就是告诉 SSD“这些块不再有数据，可以回收”的命令。
+
+Windows 和 macOS 的 exFAT 驱动都不会为释放的簇发送 discard/UNMAP。
+exFAT 面向可移动闪存设计，两边的驱动都按这个定位处理。格式化为 exFAT 的
+USB SSD 上，空闲空间永远不会归还给设备。
+
+### 为什么做这个工具
+
+本工具源于在格式化为 exFAT 的三星 T9 移动 SSD 上遇到的实际问题：反复写满
+再删除几次之后，写入速度掉到了 1.x MB/s。盘本身是好的，只是 FTL 从未被告知
+哪些块已经空闲。Linux 上用 `fstrim` 可以解决，它会调用 exFAT 驱动的
+`exfat_trim_fs()`；Windows 和 macOS 没有对应的 exFAT 支持。
+
+本工具离线完成同样的工作：卸载卷，直接读取 exFAT Allocation Bitmap，对每
+段空闲簇区间发送 UNMAP。同一个问题的讨论见 Reddit：
+<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
 
 ## 构建与使用
 

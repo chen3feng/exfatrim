@@ -1,10 +1,43 @@
-# exfatrim | English | [简体中文](README.zh-CN.md)
+# exfatrim
+
+English | [简体中文](README.zh-CN.md)
 
 Offline TRIM for exFAT volumes on macOS, with a Windows backend that shares
-the same portable core. The exFAT drivers in Windows and macOS never send
-discard/UNMAP for freed clusters. This tool reads the exFAT Allocation
-Bitmap directly and sends `DKIOCUNMAP` (macOS) or DSM trim (Windows) for
-every free cluster range.
+the same portable core. This tool reads the exFAT Allocation Bitmap directly
+and sends `DKIOCUNMAP` (macOS) or DSM trim (Windows) for every free cluster
+range.
+
+## Background
+
+### What TRIM is and why it matters
+
+An SSD cannot overwrite a flash page in place. Before new data can be written
+to a page, the whole erase block must be erased, and the FTL copies the still
+valid pages to another block first. A filesystem that deletes a file but
+never tells the SSD which blocks are free leaves the FTL thinking those
+blocks still hold live data. Over time the drive does more and more
+copy-and-erase work for every write, and sustained write speed collapses.
+TRIM (ATA) / UNMAP (SCSI) / Deallocate (NVMe) is the command that tells the
+drive "these blocks no longer hold data; reclaim them."
+
+The exFAT drivers in both Windows and macOS never issue discard/UNMAP for
+freed clusters. exFAT was designed for removable flash media, and both
+drivers treat it that way. On an exFAT-formatted USB SSD, free space is never
+returned to the drive.
+
+### The problem this tool solves
+
+This tool was written after hitting the problem on a Samsung T9 portable SSD
+formatted as exFAT. After filling and deleting the drive a few times, write
+speed dropped to around 1.x MB/s. The drive was healthy; the FTL had simply
+never been told which blocks were free.
+On Linux this is fixed by `fstrim`, which calls the exFAT driver's
+`exfat_trim_fs()`. Windows and macOS have no equivalent for exFAT.
+
+This tool does the same job offline: unmount the volume, read the exFAT
+Allocation Bitmap directly, and send UNMAP for every free cluster range.
+See the write-up of the same problem on Reddit:
+<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
 
 ## Build and use
 
