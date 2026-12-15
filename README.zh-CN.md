@@ -132,6 +132,35 @@ Windows 后端使用 MSVC 构建，并在格式化为 exFAT 的三星 PSSD T9 4 
   读取速度约 33.8 MB/s。本次测试时设备协商为 USB 2.0 High Speed，因此
   约 32-34 MB/s 是 USB 2.0 链路上限，而非 SSD 本身的上限。
 
+### macOS 后端与 TRIM 后 USB 3.2 实测
+
+macOS 后端用 `make` 构建，单元测试与磁盘镜像集成测试全部通过
+（`make test`）。本次 T9 的 TRIM 是用 Windows 后端执行的（Windows 那台机器
+只能通过 USB 2.0 测试，见上文）。
+
+TRIM 前在本机上观察到的故障：T9（4 TB exFAT）通过 USB 3.2 链路连接
+（`Device Speed = 4`、`bcdUSB = 0x0320`），读取正常且稳定（约
+814-969 MB/s），但顺序写入崩溃且大幅抖动：512 MiB-2 GiB 测试在
+4.9-24 MB/s 之间（例如 2 GiB 5.7 MB/s、1 GiB 15.0 MB/s、512 MiB
+6.4 MB/s；在 Windows 上做过一轮诊断后 1 GiB 为 24.0 MB/s、512 MiB
+4.86 MB/s）。macOS 的「急救」（First Aid）只让 1 GiB 写入从 5.7 MB/s
+短暂升到 15.0 MB/s，下一次 512 MiB 写入又掉回 6.4 MB/s；在 Windows 上
+运行 `chkdsk /f` 也没有改善（写入仍在 7.06-21.5 MB/s）。对照实验排除了
+其他因素：同一 Mac 口上的 SanDisk SSD 写入 881 MB/s；内置盘上新建的
+exFAT 镜像写入 1369 MB/s（macOS 的 exFAT 驱动正常）；同一块 T9 在
+Windows 上通过 USB 3.0 运行 `winsat disk` 测得读取 365 MB/s、写入
+388 MB/s（盘和卷数据都正常，已到 USB 3.0 上限）。原因只是这个卷从未
+被 TRIM 过。
+
+用 Windows 后端 TRIM 后，在 macOS 上测得的写入恢复：第一次 1 GiB 写入
+仍较慢（25.5 MB/s），随后 512 MiB 达到 899.8 MB/s、1 GiB 429.4 MB/s，
+4 GiB 持续写入 92.3 MB/s；读取约 944 MB/s。
+
+同一块 T9（512 字节扇区、128 KiB 簇、30,522,504 个簇）上用 macOS 后端
+执行 `--dry-run`，报告空闲空间 1,785,670,270,976 字节、共 11,364 段；
+按 512 字节对齐后字节数与段数均不变（无对齐损失）。操作系统报告的空闲
+空间为 1,785,670,008,832 字节（44.6%），少 262,144 字节（两个簇）。
+
 ## 已知限制
 
 - 需要 root 运行；设备须处于离线状态（工具会自动处理）。

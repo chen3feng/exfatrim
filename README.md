@@ -154,6 +154,39 @@ The Windows backend was built with MSVC and run against a Samsung PSSD T9
   ~33.8 MB/s. The drive was negotiated at USB 2.0 High Speed during this
   test, so ~32-34 MB/s is the USB 2.0 link ceiling, not the SSD limit.
 
+### macOS backend and post-TRIM USB 3.2 measurements
+
+The macOS backend was built with `make`, and both the unit tests and the
+disk-image integration test pass (`make test`). The TRIM on this T9 was
+executed with the Windows backend (the Windows machine could only test it
+over USB 2.0; see above).
+
+The failure seen on this Mac before TRIM: the T9 (4 TB exFAT) was attached
+over USB 3.2 (`Device Speed = 4`, `bcdUSB = 0x0320`). Reads were normal
+and stable (~814-969 MB/s), but sequential writes collapsed and swung
+wildly: 4.9-24 MB/s across 512 MiB-2 GiB tests (e.g. 2 GiB 5.7 MB/s,
+1 GiB 15.0 MB/s, 512 MiB 6.4 MB/s; after a Windows diagnostic pass, 1 GiB
+24.0 MB/s and 512 MiB 4.86 MB/s). First Aid (macOS disk repair) only
+briefly raised a 1 GiB write from 5.7 to 15.0 MB/s before the next 512 MiB
+write fell back to 6.4 MB/s; `chkdsk /f` on Windows did not help either
+(writes stayed at 7.06-21.5 MB/s). Controls ruled out everything else: a
+SanDisk SSD on the same Mac port wrote at 881 MB/s, a fresh exFAT image on
+the internal SSD wrote at 1369 MB/s (macOS exFAT driver healthy), and
+`winsat disk` on Windows over USB 3.0 measured 365 MB/s read and 388 MB/s
+write on the same T9 (drive and volume data healthy, at the USB 3.0
+ceiling). The volume had simply never been TRIMmed.
+
+After the Windows-backend TRIM, writes measured on macOS recovered: the
+first 1 GiB write was still slow (25.5 MB/s), then 512 MiB reached
+899.8 MB/s, 1 GiB 429.4 MB/s, and a sustained 4 GiB write 92.3 MB/s;
+reads were ~944 MB/s.
+
+A macOS-backend `--dry-run` on the same T9 (512-byte sectors, 128 KiB
+clusters, 30,522,504 clusters) reported 1,785,670,270,976 bytes free in
+11,364 ranges; alignment to 512 bytes left both bytes and range count
+unchanged (no alignment loss). The OS reported 1,785,670,008,832 bytes
+free (44.6%), 262,144 bytes (two clusters) less.
+
 ## Known limits
 
 - Runs as root; the device must be offline (handled automatically).
