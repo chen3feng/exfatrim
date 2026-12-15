@@ -25,6 +25,13 @@ FTL（Flash Translation Layer，闪存转换层）是 SSD、eMMC、UFS 等 NAND 
 让持续写入速度崩溃。TRIM（ATA）/ UNMAP（SCSI）/ Deallocate（NVMe）就是告
 诉 SSD“这些块不再有数据，可以回收”的命令。
 
+TRIM 对这两个硬伤的缓解：
+
+- 不能原地覆盖写：块被标记为空闲后，FTL 可以直接擦除并复用，不必先把
+  旧页搬去新块。写入时的搬移和写放大减少，速度得以保持。
+- 寿命有限：擦除并复用主机已经不要的块，省掉了为搬运无效数据而额外消耗
+  的编程/擦除次数。
+
 Windows 和 macOS 的 exFAT 驱动都不会为释放的簇发送 discard/UNMAP。
 exFAT 面向可移动闪存设计，两边的驱动都按这个定位处理。格式化为 exFAT 的
 USB SSD 上，空闲空间永远不会归还给设备。

@@ -31,6 +31,14 @@ cycles and collapses sustained write speed. TRIM (ATA) / UNMAP (SCSI) /
 Deallocate (NVMe) is the command that tells the drive "these blocks no
 longer hold data; reclaim them."
 
+TRIM eases both limits:
+
+- No in-place overwrite: with blocks marked free, the FTL can erase them
+  and use them directly instead of copying stale pages to a new block first.
+  Write work and write amplification drop, so speed holds.
+- Limited endurance: erasing and reusing blocks the host no longer cares
+  about avoids extra program/erase cycles spent moving dead data around.
+
 The exFAT drivers in both Windows and macOS never issue discard/UNMAP for
 freed clusters. exFAT was designed for removable flash media, and both
 drivers treat it that way. On an exFAT-formatted USB SSD, free space is never
