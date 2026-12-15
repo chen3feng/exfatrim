@@ -1,6 +1,4 @@
-# exfatrim
-
-[English](README.md) | 简体中文
+# exfatrim | [English](README.md) | 简体中文
 
 在 macOS 上对 exFAT 卷做离线 TRIM；Windows 后端与 macOS 共用同一份可移植
 核心。Windows 和 macOS 的 exFAT 驱动都不会为释放的簇发送 discard/UNMAP。

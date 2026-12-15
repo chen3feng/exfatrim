@@ -1,6 +1,4 @@
-# exfatrim
-
-English | [简体中文](README.zh-CN.md)
+# exfatrim | English | [简体中文](README.zh-CN.md)
 
 Offline TRIM for exFAT volumes on macOS, with a Windows backend that shares
 the same portable core. The exFAT drivers in Windows and macOS never send
