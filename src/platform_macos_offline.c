@@ -28,9 +28,12 @@ static void dissenter_string(DADissenterRef d, char *buf, size_t sz) {
 static int bsd_name_from_path(const char *path, char *out, size_t sz) {
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    if (strncmp(base, "rdisk", 5) == 0) base += 1;
-    else if (strncmp(base, "disk", 4) != 0) return -1;
-    if (strlen(base) >= sz) return -1;
+    if (strncmp(base, "rdisk", 5) == 0)
+        base += 1;
+    else if (strncmp(base, "disk", 4) != 0)
+        return -1;
+    if (strlen(base) >= sz)
+        return -1;
     snprintf(out, sz, "%s", base);
     return 0;
 }
@@ -42,7 +45,8 @@ static int slice_is_mounted(const char *bsd) {
     char dev[256];
     snprintf(dev, sizeof dev, "/dev/%s", bsd);
     for (int i = 0; i < n; i++) {
-        if (strcmp(mnt[i].f_mntfromname, dev) == 0) return 1;
+        if (strcmp(mnt[i].f_mntfromname, dev) == 0)
+            return 1;
     }
     return 0;
 }
@@ -81,13 +85,15 @@ static int wait_cb(waitctx_t *w) {
     CFAbsoluteTime deadline = CFAbsoluteTimeGetCurrent() + 30.0;
     while (!w->done) {
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-        if (CFAbsoluteTimeGetCurrent() > deadline) return -1;
+        if (CFAbsoluteTimeGetCurrent() > deadline)
+            return -1;
     }
     return w->rc;
 }
 
 static DADissenterRef release_cb(DADiskRef disk, void *ctx) {
-    (void)disk; (void)ctx;
+    (void)disk;
+    (void)ctx;
     return NULL;
 }
 
@@ -98,7 +104,8 @@ exoffline_t *exdev_offline_begin(const char *path, char *err, size_t errsz) {
         return NULL;
     }
     exoffline_t *off = calloc(1, sizeof *off);
-    if (!off) return NULL;
+    if (!off)
+        return NULL;
     off->session = DASessionCreate(kCFAllocatorDefault);
     if (!off->session) {
         snprintf(err, errsz, "DASessionCreate failed");
@@ -117,7 +124,8 @@ exoffline_t *exdev_offline_begin(const char *path, char *err, size_t errsz) {
 
     CFDictionaryRef desc = DADiskCopyDescription(off->disk);
     if (desc) {
-        CFURLRef url = CFDictionaryGetValue(desc, kDADiskDescriptionVolumePathKey);
+        CFURLRef url =
+            CFDictionaryGetValue(desc, kDADiskDescriptionVolumePathKey);
         off->was_mounted = (url != NULL);
         CFRelease(desc);
     }
@@ -133,7 +141,8 @@ exoffline_t *exdev_offline_begin(const char *path, char *err, size_t errsz) {
             goto fail;
         }
         if (slice_is_mounted(bsd)) {
-            snprintf(err, errsz, "volume on %s still mounted after unmount", bsd);
+            snprintf(err, errsz, "volume on %s still mounted after unmount",
+                     bsd);
             goto fail;
         }
     }
@@ -159,8 +168,10 @@ fail:
 }
 
 void exdev_offline_end(exoffline_t *off) {
-    if (!off) return;
-    if (off->claimed) DADiskUnclaim(off->disk);
+    if (!off)
+        return;
+    if (off->claimed)
+        DADiskUnclaim(off->disk);
     DASessionUnscheduleFromRunLoop(off->session, CFRunLoopGetCurrent(),
                                    kCFRunLoopDefaultMode);
     /* Give the daemon a moment to process the unclaim before releasing. */

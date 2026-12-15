@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux-core:
+    name: Linux (portable core + checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format 18.1.8
+        run: python3 -m pip install clang-format==18.1.8
+      - name: Format check
+        run: make check-format
+      - name: Strict warnings
+        run: |
+          cc -std=c11 -Wall -Wextra -Wpedantic -Werror -Wshadow \
+            -Wconversion -Wsign-conversion -Isrc -fsyntax-only \
+            src/exfat.c tests/test_exfat.c
+      - name: Build and run unit tests
+        run: |
+          cc -O2 -Wall -Wextra -Wpedantic -Werror -std=c11 -Isrc \
+            tests/test_exfat.c src/exfat.c -o test_exfat
+          ./test_exfat
+      - name: Shell syntax check
+        run: sh -n tests/test_image.sh
+
+  macos:
+    name: macOS (build + integration test)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make exfatrim
+      - name: Unit tests
+        run: make test_exfat && ./test_exfat
+      - name: Integration test (real exFAT image, DKIOCUNMAP)
+        run: |
+          # DiskArbitration needs a GUI session; run as the logged-in user.
+          ./tests/test_image.sh
+
+  windows:
+    name: Windows (backend compile check)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile Windows backend
+        shell: cmd
+        run: |
+          cl /nologo /c /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc src\platform_windows.c
+          cl /nologo /c /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc src\exfat.c

@@ -28,14 +28,14 @@ int exdev_read(exdev_t *dev, uint64_t offset, void *buf, size_t len);
 struct ex_unmap_limits {
     uint64_t align;
     uint64_t max_bytes;
-    size_t   max_extents;
+    size_t max_extents;
 };
-int exdev_unmap_limits(exdev_t *dev, struct ex_unmap_limits *out,
-                       char *err, size_t errsz);
+int exdev_unmap_limits(exdev_t *dev, struct ex_unmap_limits *out, char *err,
+                       size_t errsz);
 
 /* Issue one unmap batch. Returns 0 on success, -1 on failure. */
-int exdev_unmap(exdev_t *dev, const ex_extent_t *ext, size_t n,
-                char *err, size_t errsz);
+int exdev_unmap(exdev_t *dev, const ex_extent_t *ext, size_t n, char *err,
+                size_t errsz);
 
 /* Exclusive offline access to the volume(s) on the device node.
  * On success the device is unmounted and no auto-mount can occur until
