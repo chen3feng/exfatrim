@@ -49,14 +49,18 @@ GOT_MIN="$(echo "$OUT_MIN" | sed -n 's/^free: \([0-9]*\) bytes.*/\1/p')"
 [ "$GOT_MIN" = "0" ] || { echo "FAIL: --min-len 1G kept $GOT_MIN bytes"; exit 1; }
 echo "ok: --min-len 1G filters out all free ranges"
 
-# A mid-range threshold keeps only the larger ranges: the 3 ranges are
-# 6295552 (6.0 MiB), 8392704 (8.0 MiB) and 42819584 (40.8 MiB) bytes.
+# A mid-range threshold keeps only the larger ranges. Derive the expected
+# count and bytes from the unfiltered extents so the test does not depend on
+# the exact metadata size written by a particular macOS version.
+EXPECT_MIN2="$(echo "$OUT" | sed -n 's/^  extent [0-9]*: offset=[0-9]* length=\([0-9]*\)$/\1/p' | awk '
+    { total += $1; if ($1 >= 8388608) { kept += $1; count++ } }
+    END { print kept " " count }')"
 OUT_MIN2="$("$BIN" --dry-run --min-len 8M "$SLICE")"
 echo "$OUT_MIN2"
 GOT_MIN2="$(echo "$OUT_MIN2" | sed -n 's/^free: \([0-9]*\) bytes in \([0-9]*\) ranges.*/\1 \2/p')"
-[ "$GOT_MIN2" = "51212288 2" ] || {
-    echo "FAIL: --min-len 8M expected '51212288 2', got '$GOT_MIN2'"; exit 1; }
-echo "ok: --min-len 8M keeps 2 of 3 ranges (51212288 bytes)"
+[ "$GOT_MIN2" = "$EXPECT_MIN2" ] || {
+    echo "FAIL: --min-len 8M expected '$EXPECT_MIN2', got '$GOT_MIN2'"; exit 1; }
+echo "ok: --min-len 8M keeps $EXPECT_MIN2 (bytes ranges)"
 
 # An invalid value must be rejected with exit code 2.
 if "$BIN" --dry-run --min-len bogus "$SLICE" >/dev/null 2>&1; then
