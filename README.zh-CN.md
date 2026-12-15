@@ -28,8 +28,12 @@ USB SSD 上，空闲空间永远不会归还给设备。
 `exfat_trim_fs()`；Windows 和 macOS 没有对应的 exFAT 支持。
 
 本工具离线完成同样的工作：卸载卷，直接读取 exFAT Allocation Bitmap，对每
-段空闲簇区间发送 UNMAP。同一个问题的讨论见 Reddit：
-<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
+段空闲簇区间发送 UNMAP。
+
+同样现象的相关记录（成因不尽相同；先排除固件和控制器问题，再判断是否是
+TRIM 问题）：
+- Reddit：<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
+- 什么值得买（T7 Shield，最终由固件升级修复）：<https://post.smzdm.com/p/arlvl5xx/>
 
 ## 构建与使用
 

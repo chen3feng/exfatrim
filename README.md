@@ -36,8 +36,11 @@ On Linux this is fixed by `fstrim`, which calls the exFAT driver's
 
 This tool does the same job offline: unmount the volume, read the exFAT
 Allocation Bitmap directly, and send UNMAP for every free cluster range.
-See the write-up of the same problem on Reddit:
-<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
+
+Related write-ups of the same symptoms on Samsung portable SSDs (different
+causes; check firmware and controller state before assuming TRIM is the fix):
+- Reddit: <https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
+- SMZDM (T7 Shield, fixed by firmware update): <https://post.smzdm.com/p/arlvl5xx/>
 
 ## Build and use
 
