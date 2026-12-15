@@ -1,5 +1,10 @@
 exfatrim
 test_exfat
 *.o
+*.obj
+*.exe
+*.pdb
+*.ilk
+build/
 *.img
 .DS_Store
