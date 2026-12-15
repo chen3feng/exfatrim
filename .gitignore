@@ -1,0 +1,5 @@
+exfatrim
+test_exfat
+*.o
+*.img
+.DS_Store
