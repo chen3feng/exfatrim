@@ -82,8 +82,11 @@ device damage, or any other consequences.**
 
 ## Build and use
 
-Prebuilt binaries for macOS (universal) and Windows (x64) are attached to
-[GitHub releases](https://github.com/chen3feng/exfatrim/releases).
+Prebuilt binaries are attached to
+[GitHub releases](https://github.com/chen3feng/exfatrim/releases):
+
+- macOS (universal): [exfatrim-0.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-macos-universal.tar.gz)
+- Windows (x64): [exfatrim-0.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-windows-x64.zip)
 
     make
     sudo ./exfatrim --dry-run /dev/disk5s1          # parse and report only

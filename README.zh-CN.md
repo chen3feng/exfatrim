@@ -67,8 +67,11 @@ TRIM 问题）：
 
 ## 构建与使用
 
-macOS（通用二进制）和 Windows（x64）的预编译产物见
-[GitHub Releases](https://github.com/chen3feng/exfatrim/releases)。
+预编译产物见
+[GitHub Releases](https://github.com/chen3feng/exfatrim/releases)：
+
+- macOS（通用二进制）：[exfatrim-0.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-macos-universal.tar.gz)
+- Windows（x64）：[exfatrim-0.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-windows-x64.zip)
 
     make
     sudo ./exfatrim --dry-run /dev/disk5s1          # 只解析和报告
