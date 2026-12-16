@@ -2,59 +2,60 @@
 
 [English](README.md) | 简体中文
 
-在 macOS 上对 exFAT 卷做离线 TRIM；Windows 后端与 macOS 共用同一份可移植
-核心。本工具直接读取 exFAT Allocation Bitmap，对每段空闲簇区间发送
-`DKIOCUNMAP`（macOS）或 DSM trim（Windows）。
+修复 exFAT 格式 SSD 写入掉速的问题。
+
+把一块 SSD 格式化为 exFAT（移动硬盘常见的格式）后，Windows 和 macOS 在删除
+文件时都不会通知 SSD 哪些空间已经空闲。反复读写之后，SSD 写入会越来越慢，甚至
+掉到几 MB/s。本工具通过一次离线的 TRIM，把这些空闲空间交还给 SSD，让写入速度
+恢复。支持 Windows 和 macOS。
 
 ## 背景
 
-### TRIM 是什么，为什么重要
-
-SSD 基于 NAND 闪存。NAND 有两个硬伤，直接暴露给操作系统会非常难用：
-
-- 不能原地覆盖写：写前必须先擦除；擦除单位是块（Block），读写单位是页
-  （Page）/ 扇区（Sector），比块小得多。
-- 寿命有限：每个块能承受的编程/擦除次数（P/E Cycle）有上限。
-
-FTL（Flash Translation Layer，闪存转换层）是 SSD、eMMC、UFS 等 NAND 闪存
-设备固件里的“大管家”，负责把主机发来的逻辑地址读写转换成闪存芯片能执行
-的物理操作，让闪存用起来像传统块设备。
-
-因此，文件系统删除文件后如果从不告诉 SSD 哪些块已经空闲，FTL 会一直以为
-这些块还存着有效数据。每次写入都要做更多搬移和擦除，既消耗 P/E 次数，又
-让持续写入速度崩溃。TRIM（ATA）/ UNMAP（SCSI）/ Deallocate（NVMe）就是告
-诉 SSD“这些块不再有数据，可以回收”的命令。
-
-TRIM 对这两个硬伤的缓解：
-
-- 不能原地覆盖写：块被标记为空闲后，FTL 可以直接擦除并复用，不必先把
-  旧页搬去新块。写入时的搬移和写放大减少，速度得以保持。
-- 寿命有限：擦除并复用主机已经不要的块，省掉了为搬运无效数据而额外消耗
-  的编程/擦除次数。
-
-Windows 和 macOS 的 exFAT 驱动都不会为释放的簇发送 discard/UNMAP。
-exFAT 面向可移动闪存设计，两边的驱动都按这个定位处理。格式化为 exFAT 的
-USB SSD 上，空闲空间永远不会归还给设备。
-
 ### 为什么做这个工具
 
-本工具源于在格式化为 exFAT 的三星 T9 移动 SSD 上遇到的实际问题：反复写满
-再删除几次之后，写入速度掉到了 1.x MB/s。盘本身是好的，只是 FTL 从未被告知
-哪些块已经空闲。Linux 上用 `fstrim` 可以解决，它会调用 exFAT 驱动的
-`exfat_trim_fs()`；Windows 和 macOS 没有对应的 exFAT 支持。
+我同时使用 Windows 和 macOS，手里有一块格式化为 exFAT 的三星 T9 移动 SSD。
+反复写满再删除几次之后，持续写入速度掉到了 1.x MB/s，且大幅抖动；读取则完全
+正常。对照实验排除了接口链路、控制器和文件系统损坏的可能（详见下文“实机验证”），
+盘本身是好的。
 
-本工具离线完成同样的工作：卸载卷，直接读取 exFAT Allocation Bitmap，对每
-段空闲簇区间发送 UNMAP。
+原因查明：Windows 和 macOS 的 exFAT 驱动在删除文件、释放空间时，都不会通知
+SSD 这些空间已经不再使用。exFAT 本是为可移动闪存设计的，两边的驱动都按这个
+定位处理，于是 SSD 一直以为那些空间还存着有效数据，写入时不得不反复搬移和
+擦除，速度越来越慢。Linux 上用 `fstrim` 可以解决这个问题，但 Windows 和
+macOS 没有对应的支持。
 
-随后在 Windows 上构建并针对处于该状态的三星 T9 4 TB exFAT 盘运行了该后端，
-在 USB 2.0 链路上将持续写入速度从约 1.x MB/s 恢复到约 32 MB/s；详细数据见
-下文“实机验证”一节。
+于是自己写了这个工具：它能在 Windows 和 macOS 上离线完成同样的工作，把这些
+空闲空间一次性交还给 SSD。已在上面这块 T9 上实测有效，持续写入从约 1.x MB/s
+恢复到正常速度（详见“实机验证”）。
 
 同样现象的相关记录（成因不尽相同；先排除固件和控制器问题，再判断是否是
 TRIM 问题）：
 
 - Reddit：<https://www.reddit.com/r/WindowsHelp/comments/1rb9von/fixed_samsung_t9_and_t7_ssd_write_speed_drops_to/>
 - 微信公众号（T7 Shield，exFAT 用于 macOS 与 Windows，最终由固件升级修复）：<https://mp.weixin.qq.com/s/S1nJ3JjK8lzcr_G6-AZcZQ>
+
+### TRIM 是什么，为什么重要
+
+SSD 内部的闪存（NAND）有两个特点：
+
+- 不能直接覆盖写：要改写某个位置，必须先擦除；而擦除的单位（块）比读写的
+  单位（页/扇区）大得多。
+- 擦写次数有限：每个块能承受的编程/擦除次数（P/E Cycle）有上限。
+
+为了让闪存用起来像普通硬盘，SSD 固件里有一个“大管家”——FTL（Flash
+Translation Layer，闪存转换层），负责把系统发来的读写请求翻译成实际的闪存
+操作。
+
+问题出在删除文件的时候：针对传统机械硬盘设计的文件系统只是在自己的记录里把这些
+空间标记为空闲，并不会通知 SSD 这些数据已经作废。SSD 一直以为那些位置还存着有效数据，写入新数据
+时只好不断搬移和擦除，既拖慢速度，又浪费擦写寿命。
+
+TRIM（ATA）/ UNMAP（SCSI）/ Deallocate（NVMe）就是补上这一步通知：告诉
+SSD“这些块已经没用了，可以回收”。收到通知后，SSD 可以直接擦除并复用这些块，
+写入时不必再搬移旧数据，速度和寿命都能保住。
+
+遗憾的是，Windows 和 macOS 的 exFAT 驱动都不会发送这一通知，这也是本工具要
+解决的问题。
 
 ## 免责声明
 
@@ -65,63 +66,66 @@ TRIM 问题）：
 本工具的风险完全由使用者自行承担。在法律允许的最大范围内，作者不提供任何
 担保，也不对数据丢失、设备损坏或任何其他后果承担责任。**
 
-## 构建与使用
+## 使用
 
-预编译产物见
-[GitHub Releases](https://github.com/chen3feng/exfatrim/releases)：
+从 [GitHub Releases](https://github.com/chen3feng/exfatrim/releases) 下载
+对应系统的版本：
 
 - macOS（通用二进制）：[exfatrim-0.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-macos-universal.tar.gz)
 - Windows（x64）：[exfatrim-0.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-windows-x64.zip)
 
-    make
-    sudo ./exfatrim --dry-run /dev/disk5s1          # 只解析和报告
-    sudo ./exfatrim --min-len 4M /dev/disk5s1       # 跳过小于 4 MiB 的区间
-    sudo ./exfatrim /dev/disk5s1                    # 卸载、TRIM、恢复占用
+### macOS
 
-Windows 上在 MSVC 开发者命令提示符（或先运行 `vcvars64.bat`）中构建，
-并以管理员身份运行：
+1. 用 `diskutil list` 找到要处理的 exFAT 卷对应的设备（如 `/dev/disk5s1`）。
+2. 先用 `--dry-run` 预览：只解析和报告，不改动任何数据。
+3. 确认无误后正式运行：工具会自动卸载卷、执行 TRIM，完成后恢复挂载。
 
-    cl /nologo /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc ^
-        src\main.c src\exfat.c src\platform_windows.c /Fe:exfatrim.exe
-    exfatrim.exe --dry-run I:
-    exfatrim.exe I:
+```sh
+sudo ./exfatrim --dry-run /dev/disk5s1          # 只解析和报告
+sudo ./exfatrim /dev/disk5s1                    # 卸载、TRIM、恢复挂载
+```
 
-Windows 接受 `I:` 或 `\\.\I:`（也支持卷 GUID 路径）。工具在运行期间用
-`FSCTL_LOCK_VOLUME` 锁定卷，因此运行前请关闭该卷上打开的文件和资源管理器
-窗口。随后通过锁定的卷句柄读取 Allocation Bitmap，并用
-`IOCTL_STORAGE_MANAGE_DATA_SET_ATTRIBUTES` 发送 DSM trim。
+需要 `sudo` 权限；运行前建议先关闭该卷上打开的文件和程序。
+
+### Windows
+
+1. 确认 exFAT 卷的盘符（如 `I:`）。
+2. 先用 `--dry-run` 预览：只解析和报告，不改动任何数据。
+3. 确认无误后正式运行。
+
+```bat
+exfatrim.exe --dry-run I:            # 只解析和报告
+exfatrim.exe I:                      # 锁定卷、TRIM
+```
+
+需要以管理员身份运行；运行前请关闭该卷上打开的文件和资源管理器窗口。
+
+### 通用选项和注意事项
+
+- `--min-len 4M`：跳过小于 4 MiB 的空闲区间，例如
+  `sudo ./exfatrim --min-len 4M /dev/disk5s1`（原理见下文技术细节）。
+- 工具只读取文件系统信息，不修改任何文件或目录，重复运行是安全的。
+- 遇到文件系统有错误的卷（dirty）或设备不支持回收指令时会拒绝执行，不会
+  冒险操作。
+
+### 技术细节
+
+#### 平台实现
+
+- macOS：通过 DiskArbitration 卸载卷并 claim，操作期间不会被自动重挂；对每段
+  空闲簇区间调用 `DKIOCUNMAP` 批量发送 UNMAP。
+- Windows：卷参数接受 `I:` 或 `\\.\I:`（也支持卷 GUID 路径）；运行期间用
+  `FSCTL_LOCK_VOLUME` 锁定卷以保证独占访问，通过锁定的卷句柄读取 Allocation
+  Bitmap，再用 `IOCTL_STORAGE_MANAGE_DATA_SET_ATTRIBUTES` 发送 DSM trim。
+- 工具不写任何文件系统元数据，因此安全且幂等。
+- 遇到 dirty 卷（macOS 先运行 `fsck_exfat`，Windows 先运行 `chkdsk /f`）或
+  未声明支持 UNMAP 的设备会拒绝执行。
+
+#### `--min-len`
 
 `--min-len SIZE`（支持 K/M/G/T 后缀）对齐 Linux FITRIM 语义：阈值的换算与
-内核一致，按簇向下取整（`range->minlen >> cluster_size_bits`）；只有簇数
-不少于该值的空闲区间才保留。内核参考：`fs/exfat/balloc.c` 的
-`exfat_trim_fs()`。
-
-工具通过 DiskArbitration 卸载卷并 claim，操作期间不会被自动重挂。工具不写
-任何文件系统元数据，因此安全且幂等。遇到 dirty 卷（先运行 `fsck_exfat`）
-或未声明 UNMAP 的设备会拒绝执行。
-
-## 目录结构
-
-- `src/exfatrim.h`、`src/exfat.c` — 可移植的 exFAT 引导扇区、FAT 链、
-  Allocation Bitmap 解析、空闲区间计算，以及兼容 FITRIM 的 min-len 过滤
-  （不依赖操作系统）。
-- `src/platform.h` — 平台后端接口。
-- `src/platform_macos.c` — 块设备读写与 `DKIOCUNMAP` 批处理。
-- `src/platform_macos_offline.c` — 通过 DiskArbitration 卸载并 claim。
-- `src/platform_windows.c` — Windows `CreateFile` / 卷锁定 / DSM trim 后端。
-- `tests/test_exfat.c` — 已知答案单元测试。
-- `tests/test_image.sh` — 真实 exFAT 磁盘镜像上的集成测试。
-
-## 测试与检查
-
-    make test                 # 单元测试 + 真实镜像集成测试
-    make check                # clang-format、严格警告、sh -n
-    make check CLANG_FORMAT=/path/to/pinned/clang-format
-
-`make check` 运行 clang-format（CI 固定 18.1.8）、严格编译警告
-（`-Werror -Wshadow -Wconversion -Wsign-conversion`）和 shell 语法检查。
-CI（`.github/workflows/ci.yml`）包含三个任务：Linux 核心检查与单元测试、
-macOS 构建与集成测试、Windows 后端的 MSVC 构建/链接检查。
+内核一致，按簇向下取整（`range->minlen >> cluster_size_bits`）；只有簇数不少于
+该值的空闲区间才保留。内核参考：`fs/exfat/balloc.c` 的 `exfat_trim_fs()`。
 
 ## 实机验证
 
@@ -144,28 +148,94 @@ macOS 后端用 `make` 构建，单元测试与磁盘镜像集成测试全部通
 （`make test`）。本次 T9 的 TRIM 是用 Windows 后端执行的（Windows 那台机器
 只能通过 USB 2.0 测试，见上文）。
 
-TRIM 前在本机上观察到的故障：T9（4 TB exFAT）通过 USB 3.2 链路连接
-（`Device Speed = 4`、`bcdUSB = 0x0320`），读取正常且稳定（约
-814-969 MB/s），但顺序写入崩溃且大幅抖动：512 MiB-2 GiB 测试在
-4.9-24 MB/s 之间（例如 2 GiB 5.7 MB/s、1 GiB 15.0 MB/s、512 MiB
-6.4 MB/s；在 Windows 上做过一轮诊断后 1 GiB 为 24.0 MB/s、512 MiB
-4.86 MB/s）。macOS 的「急救」（First Aid）只让 1 GiB 写入从 5.7 MB/s
-短暂升到 15.0 MB/s，下一次 512 MiB 写入又掉回 6.4 MB/s；在 Windows 上
-运行 `chkdsk /f` 也没有改善（写入仍在 7.06-21.5 MB/s）。对照实验排除了
-其他因素：同一 Mac 口上的 SanDisk SSD 写入 881 MB/s；内置盘上新建的
-exFAT 镜像写入 1369 MB/s（macOS 的 exFAT 驱动正常）；同一块 T9 在
-Windows 上通过 USB 3.0 运行 `winsat disk` 测得读取 365 MB/s、写入
-388 MB/s（盘和卷数据都正常，已到 USB 3.0 上限）。原因只是这个卷从未
-被 TRIM 过。
+#### TRIM 前的故障
 
-用 Windows 后端 TRIM 后，在 macOS 上测得的写入恢复：第一次 1 GiB 写入
-仍较慢（25.5 MB/s），随后 512 MiB 达到 899.8 MB/s、1 GiB 429.4 MB/s，
-4 GiB 持续写入 92.3 MB/s；读取约 944 MB/s。
+T9（4 TB exFAT）通过 USB 3.2 链路连接（`Device Speed = 4`、
+`bcdUSB = 0x0320`）。读取正常且稳定（约 814-969 MB/s），但顺序写入崩溃且
+大幅抖动，512 MiB-2 GiB 测试在 4.9-24 MB/s 之间：
 
-同一块 T9（512 字节扇区、128 KiB 簇、30,522,504 个簇）上用 macOS 后端
-执行 `--dry-run`，报告空闲空间 1,785,670,270,976 字节、共 11,364 段；
-按 512 字节对齐后字节数与段数均不变（无对齐损失）。操作系统报告的空闲
-空间为 1,785,670,008,832 字节（44.6%），少 262,144 字节（两个簇）。
+| 写入测试 | 速度 |
+| --- | --- |
+| 2 GiB | 5.7 MB/s |
+| 1 GiB | 15.0 MB/s |
+| 512 MiB | 6.4 MB/s |
+| 1 GiB（Windows 上诊断一轮后） | 24.0 MB/s |
+| 512 MiB（Windows 上诊断一轮后） | 4.86 MB/s |
+
+#### 修复尝试无效
+
+- macOS「急救」（First Aid）：1 GiB 写入从 5.7 MB/s 短暂升到 15.0 MB/s，
+  下一次 512 MiB 写入又掉回 6.4 MB/s。
+- Windows `chkdsk /f`：没有改善，写入仍在 7.06-21.5 MB/s。
+
+#### 对照实验
+
+| 对照项 | 结果 | 说明 |
+| --- | --- | --- |
+| 同一 Mac 口上的 SanDisk SSD | 写入 881 MB/s | 链路正常 |
+| 内置盘上新建的 exFAT 镜像 | 写入 1369 MB/s | macOS exFAT 驱动正常 |
+| 同一块 T9，Windows USB 3.0 运行 `winsat disk` | 读 365 / 写 388 MB/s | 盘和卷数据正常，已到 USB 3.0 上限 |
+
+排除了其他因素，原因只是这个卷从未被 TRIM 过。
+
+#### TRIM 后恢复（macOS 上测得）
+
+用 Windows 后端 TRIM 后，写入速度恢复：
+
+| 写入测试 | 速度 |
+| --- | --- |
+| 第一次 1 GiB | 25.5 MB/s（仍较慢） |
+| 512 MiB | 899.8 MB/s |
+| 1 GiB | 429.4 MB/s |
+| 4 GiB 持续写入 | 92.3 MB/s |
+
+读取约 944 MB/s。
+
+#### macOS 后端 dry-run
+
+同一块 T9（512 字节扇区、128 KiB 簇、30,522,504 个簇）上用 macOS 后端执行
+`--dry-run`：
+
+- 工具报告空闲空间 1,785,670,270,976 字节，共 11,364 段；按 512 字节对齐后
+  字节数与段数均不变（无对齐损失）。
+- 操作系统报告空闲空间 1,785,670,008,832 字节（44.6%），比工具少
+  262,144 字节（两个簇）。
+
+## 构建
+
+macOS 上直接运行 `make` 生成 `./exfatrim`。
+
+Windows 上在 MSVC 开发者命令提示符（或先运行 `vcvars64.bat`）中构建：
+
+```bat
+cl /nologo /W4 /WX /D_CRT_SECURE_NO_WARNINGS /Isrc ^
+    src\main.c src\exfat.c src\platform_windows.c /Fe:exfatrim.exe
+```
+
+## 目录结构
+
+- `src/exfatrim.h`、`src/exfat.c` — 可移植的 exFAT 引导扇区、FAT 链、
+  Allocation Bitmap 解析、空闲区间计算，以及兼容 FITRIM 的 min-len 过滤
+  （不依赖操作系统）。
+- `src/platform.h` — 平台后端接口。
+- `src/platform_macos.c` — 块设备读写与 `DKIOCUNMAP` 批处理。
+- `src/platform_macos_offline.c` — 通过 DiskArbitration 卸载并 claim。
+- `src/platform_windows.c` — Windows `CreateFile` / 卷锁定 / DSM trim 后端。
+- `tests/test_exfat.c` — 已知答案单元测试。
+- `tests/test_image.sh` — 真实 exFAT 磁盘镜像上的集成测试。
+
+## 测试与检查
+
+```sh
+make test                 # 单元测试 + 真实镜像集成测试
+make check                # clang-format、严格警告、sh -n
+make check CLANG_FORMAT=/path/to/pinned/clang-format
+```
+
+`make check` 运行 clang-format（CI 固定 18.1.8）、严格编译警告
+（`-Werror -Wshadow -Wconversion -Wsign-conversion`）和 shell 语法检查。
+CI（`.github/workflows/ci.yml`）包含三个任务：Linux 核心检查与单元测试、
+macOS 构建与集成测试、Windows 后端的 MSVC 构建/链接检查。
 
 ## 已知限制
 
