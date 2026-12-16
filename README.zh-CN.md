@@ -71,8 +71,8 @@ SSD“这些块已经没用了，可以回收”。收到通知后，SSD 可以�
 从 [GitHub Releases](https://github.com/chen3feng/exfatrim/releases) 下载
 对应系统的版本：
 
-- macOS（通用二进制）：[exfatrim-0.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-macos-universal.tar.gz)
-- Windows（x64）：[exfatrim-0.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-windows-x64.zip)
+- macOS（通用二进制）：[exfatrim-0.1.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1.1/exfatrim-0.1.1-macos-universal.tar.gz)
+- Windows（x64）：[exfatrim-0.1.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1.1/exfatrim-0.1.1-windows-x64.zip)
 
 ### macOS
 

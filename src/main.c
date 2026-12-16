@@ -12,7 +12,7 @@
 #include "platform.h"
 
 #ifndef EXFATRIM_VERSION
-#define EXFATRIM_VERSION "0.1"
+#define EXFATRIM_VERSION "0.1.1"
 #endif
 
 static int dev_read_cb(void *ctx, uint64_t offset, void *buf, size_t len) {

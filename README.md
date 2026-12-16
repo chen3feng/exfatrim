@@ -85,8 +85,8 @@ device damage, or any other consequences.**
 Download the build for your system from
 [GitHub releases](https://github.com/chen3feng/exfatrim/releases):
 
-- macOS (universal): [exfatrim-0.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-macos-universal.tar.gz)
-- Windows (x64): [exfatrim-0.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1/exfatrim-0.1-windows-x64.zip)
+- macOS (universal): [exfatrim-0.1.1-macos-universal.tar.gz](https://github.com/chen3feng/exfatrim/releases/download/v0.1.1/exfatrim-0.1.1-macos-universal.tar.gz)
+- Windows (x64): [exfatrim-0.1.1-windows-x64.zip](https://github.com/chen3feng/exfatrim/releases/download/v0.1.1/exfatrim-0.1.1-windows-x64.zip)
 
 ### macOS
 

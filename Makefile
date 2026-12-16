@@ -6,7 +6,7 @@ FRAMEWORKS = -framework CoreFoundation -framework DiskArbitration
 SRC     = src/main.c src/exfat.c src/platform_macos.c src/platform_macos_offline.c
 TEST_SRC = tests/test_exfat.c src/exfat.c
 CLANG_FORMAT ?= clang-format
-VERSION ?= 0.1
+VERSION ?= 0.1.1
 VERSION_DEF = -DEXFATRIM_VERSION=\"$(VERSION)\"
 
 all: exfatrim
